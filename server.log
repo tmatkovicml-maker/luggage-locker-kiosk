@@ -1,5 +1,0 @@
-Kiosk:  http://localhost:3100/kiosk/
-Admin:  http://localhost:3100/admin/  (admin / ****)
-QR kodovi vode na: http://192.168.1.50:3100
-Plaćanje: mock | Brave: mock | Fiskalizacija: SIMULACIJA
-UPOZORENJE: postavite ADMIN_PASSWORD prije produkcije!
