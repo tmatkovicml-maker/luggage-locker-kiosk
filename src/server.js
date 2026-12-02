@@ -76,9 +76,13 @@ export async function createApp(overrides = {}) {
   app.post(
     '/api/pickup',
     wrap(async (req, res) => {
-      const pin = String(req.body?.pin || '');
-      if (!/^\d{6}$/.test(pin)) throw new ServiceError('invalid_pin', 'PIN mora imati 6 znamenki');
-      const r = await service.pickup(pin);
+      const { pin, code } = req.body || {};
+      if (code !== undefined) {
+        if (typeof code !== 'string' || code.length > 500) throw new ServiceError('invalid_code', 'Neispravan QR kod');
+      } else if (!/^\d{6}$/.test(String(pin || ''))) {
+        throw new ServiceError('invalid_pin', 'PIN mora imati 6 znamenki');
+      }
+      const r = await service.pickup(code !== undefined ? { code } : { pin: String(pin) });
       if (!r.needsPayment) return res.json(r);
       res.json({
         needsPayment: true,
@@ -93,21 +97,33 @@ export async function createApp(overrides = {}) {
   );
 
   // --- Stranica za plaćanje na mobitelu kupca --------------------------------------
-  app.get('/pay/:id', (req, res) => {
+  async function sendPayPage(res, paymentId, query = {}) {
     let status;
     try {
-      status = service.paymentStatus(req.params.id);
+      status = service.paymentStatus(paymentId);
     } catch {
       return res.status(404).send(renderPayPage({ notFound: true }));
     }
     // Stvarni pružatelj: preusmjeri na njegovu stranicu dok plaćanje nije završeno.
-    const payment = service._internal.paymentById(req.params.id);
-    if (payment.checkoutUrl && status.status === 'pending' && !req.query.cancelled) {
+    const payment = service._internal.paymentById(paymentId);
+    if (payment.checkoutUrl && status.status === 'pending' && !query.cancelled) {
       return res.redirect(303, payment.checkoutUrl);
     }
     const lang = service._internal.bookingById(payment.bookingId).lang;
-    res.send(renderPayPage({ status, lang, mock: payments.name === 'mock', businessName: config.businessName }));
-  });
+    const accessQrSvg = status.accessUrl ? await qr(status.accessUrl) : null;
+    res.set('Cache-Control', 'no-store');
+    res.send(renderPayPage({ status, lang, accessQrSvg, mock: payments.name === 'mock', businessName: config.businessName }));
+  }
+
+  app.get('/pay/:id', wrap((req, res) => sendPayPage(res, req.params.id, req.query)));
+
+  // Poveznica u QR kodu za preuzimanje: na mobitelu prikazuje ulaznicu (QR + PIN),
+  // a na kiosku je čitač skenira kao kod za otvaranje.
+  app.get('/b/:code', wrap(async (req, res) => {
+    const payment = service.bookingPaymentByCode(req.params.code);
+    if (!payment) return res.status(404).send(renderPayPage({ notFound: true }));
+    return sendPayPage(res, payment.id);
+  }));
 
   // Samo za simulirano plaćanje.
   app.post(
@@ -137,6 +153,10 @@ export async function createApp(overrides = {}) {
   app.get('/api/admin/state', adminAuth, (req, res) => res.json(service.adminState()));
   app.post('/api/admin/lockers/:id/open', adminAuth, wrap(async (req, res) => {
     await service.adminOpen(Number(req.params.id));
+    res.json({ ok: true });
+  }));
+  app.post('/api/admin/door/open', adminAuth, wrap(async (req, res) => {
+    await service.adminOpenDoor();
     res.json({ ok: true });
   }));
   app.post('/api/admin/lockers/:id/service', adminAuth, (req, res) => {

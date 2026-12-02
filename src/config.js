@@ -26,6 +26,13 @@ export const config = {
   pinLockoutSeconds: 120,
   businessName: process.env.BUSINESS_NAME || 'Luggage Lockers',
   helpPhone: process.env.HELP_PHONE || '+385 00 000 0000',
+  // Ulazna vrata: električni prihvatnik preko releja na jednom kanalu upravljačke ploče brava.
+  // Otvaraju se zajedno s ormarićem nakon plaćanja i kod preuzimanja (PIN ili QR).
+  entranceDoor: {
+    enabled: (process.env.ENTRANCE_DOOR ?? '1') !== '0',
+    board: Number(process.env.DOOR_BOARD || 1),
+    channel: Number(process.env.DOOR_CHANNEL || 24),
+  },
 };
 
 export const SIZES = {

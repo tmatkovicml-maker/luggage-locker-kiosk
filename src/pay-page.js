@@ -3,6 +3,8 @@ import { formatEur } from './pricing.js';
 
 const T = {
   hr: {
+    qrIntro: 'Za preuzimanje prtljage i ulaz pokažite ovaj QR kod čitaču na kiosku ili upišite PIN:',
+    pinLabel: 'PIN',
     title: 'Plaćanje', locker: 'Ormarić', amount: 'Iznos', pay: 'Plati', paying: 'Obrada…',
     mockNote: 'TESTNI NAČIN – novac se ne naplaćuje', paid: 'Plaćeno!',
     pinIntro: 'Vaš PIN za preuzimanje prtljage:', pinSave: 'Spremite snimku ekrana ove stranice.',
@@ -12,6 +14,8 @@ const T = {
     refund: 'Plaćanje je zaprimljeno nakon isteka rezervacije. Novac će biti vraćen.',
   },
   en: {
+    qrIntro: 'To enter and collect your luggage, show this QR code to the kiosk reader or enter your PIN:',
+    pinLabel: 'PIN',
     title: 'Payment', locker: 'Locker', amount: 'Amount', pay: 'Pay', paying: 'Processing…',
     mockNote: 'TEST MODE – no money is charged', paid: 'Paid!',
     pinIntro: 'Your PIN to collect your luggage:', pinSave: 'Take a screenshot of this page.',
@@ -21,6 +25,8 @@ const T = {
     refund: 'Payment arrived after the reservation expired. You will be refunded.',
   },
   de: {
+    qrIntro: 'Zum Eintreten und Abholen zeigen Sie diesen QR-Code am Kiosk-Leser oder geben Sie die PIN ein:',
+    pinLabel: 'PIN',
     title: 'Zahlung', locker: 'Schließfach', amount: 'Betrag', pay: 'Bezahlen', paying: 'Wird bearbeitet…',
     mockNote: 'TESTMODUS – es wird kein Geld abgebucht', paid: 'Bezahlt!',
     pinIntro: 'Ihre PIN zum Abholen des Gepäcks:', pinSave: 'Machen Sie einen Screenshot dieser Seite.',
@@ -30,6 +36,8 @@ const T = {
     refund: 'Zahlung nach Ablauf der Reservierung erhalten. Der Betrag wird erstattet.',
   },
   it: {
+    qrIntro: 'Per entrare e ritirare i bagagli, mostra questo QR code al lettore del chiosco o inserisci il PIN:',
+    pinLabel: 'PIN',
     title: 'Pagamento', locker: 'Armadietto', amount: 'Importo', pay: 'Paga', paying: 'Elaborazione…',
     mockNote: 'MODALITÀ TEST – nessun addebito', paid: 'Pagato!',
     pinIntro: 'Il tuo PIN per ritirare i bagagli:', pinSave: 'Fai uno screenshot di questa pagina.',
@@ -42,7 +50,7 @@ const T = {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export function renderPayPage({ status, lang = 'hr', mock, businessName, notFound }) {
+export function renderPayPage({ status, lang = 'hr', mock, businessName, notFound, accessQrSvg }) {
   const t = T[lang] || T.hr;
   let body;
   let refresh = false;
@@ -74,8 +82,9 @@ export function renderPayPage({ status, lang = 'hr', mock, businessName, notFoun
       <div class="ok">✓ ${t.paid}</div>
       ${status.kind === 'booking' ? `
         <div class="row"><span>${t.locker}</span><b class="big">${status.lockerId}</b></div>
-        <p>${t.pinIntro}</p>
-        <div class="pin">${esc(status.pin)}</div>
+        <p>${t.qrIntro}</p>
+        ${accessQrSvg ? `<div class="qr">${accessQrSvg}</div>` : ''}
+        <div class="pin"><small>${t.pinLabel}</small>${esc(status.pin)}</div>
         <p class="note">${t.pinSave}</p>
         <div class="row"><span>${t.validUntil}</span><b>${until}</b></div>
         <p class="msg">${t.opened}</p>` : `<p class="msg">${t.pickupDone}</p>`}
@@ -109,6 +118,9 @@ ${refresh ? '<meta http-equiv="refresh" content="3">' : ''}
   .wallets { display:flex; gap:6px; margin-top:14px; flex-wrap:wrap } .wallets span { font-size:12px; border:1px solid var(--line); border-radius:6px; padding:4px 8px; color:var(--muted) }
   .ok { font-size:24px; font-weight:700; color:var(--accent); margin-bottom:8px }
   .pin { font:700 44px/1 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:.18em; text-align:center; padding:18px; border:2px dashed var(--accent); border-radius:12px; margin:8px 0 }
+  .qr { background:#fff; border-radius:12px; padding:12px; width:220px; margin:8px auto 4px; }
+  .qr svg { display:block; width:100%; height:auto; }
+  .pin small { display:block; font:600 12px/1 system-ui,sans-serif; letter-spacing:.1em; color:var(--muted); margin-bottom:8px; }
   .msg { font-size:17px } details { margin-top:14px } summary { cursor:pointer; color:var(--muted) }
 </style></head>
 <body><main><h1>${esc(businessName || '')} · ${t.title}</h1><div class="card">${body}</div></main></body></html>`;

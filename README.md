@@ -2,17 +2,21 @@
 
 Samoposlužni kiosk za ormariće za prtljagu: kupac na ekranu odabere veličinu i trajanje,
 **plati mobitelom skeniranjem QR koda** (Apple Pay, Google Pay, kartica), ormarić se otvori i
-kupac dobije **6-znamenkasti PIN** (na kiosku i na mobitelu). Za preuzimanje upiše PIN; ako je
-prekoračio vrijeme, kiosk prvo naplati doplatu.
+kupac na mobitelu dobije **QR kod i 6-znamenkasti PIN**. Za preuzimanje **skenira QR kod** na
+čitaču kioska ili upiše PIN – otključaju se ulazna vrata i njegov ormarić. Ako je prekoračio
+vrijeme, kiosk prvo naplati doplatu.
 
 > **Status: prototip.** Plaćanje, brave i fiskalizacija su **simulirani** dok se ne spoje
 > stvarni servisi i hardver (vidi „Što treba za produkciju").
 
 ![Odabir veličine](docs/screenshots/2-velicina.png)
 
-| Plaćanje QR kodom | Mobitel kupca | Ormarić otvoren |
+| Plaćanje QR kodom | Mobitel kupca: QR i PIN | Ormarić otvoren |
 |---|---|---|
-| ![](docs/screenshots/4-qr-placanje.png) | ![](docs/screenshots/6-mobitel-placeno.png) | ![](docs/screenshots/7-kiosk-otvoren.png) |
+| ![](docs/screenshots/4-qr-placanje.png) | ![](docs/screenshots/12-mobitel-qr-ulaznica.png) | ![](docs/screenshots/7-kiosk-otvoren.png) |
+
+Preuzimanje – skeniranje QR koda ili upis PIN-a:
+![Preuzimanje](docs/screenshots/13-kiosk-skeniraj-ili-pin.png)
 
 Administracija (stanje ormarića uživo, ručno otvaranje, prihod):
 ![Admin](docs/screenshots/9-admin.png)
@@ -53,6 +57,8 @@ Testovi: `npm test`
 | `LOCK_DRIVER` | `mock` ili `serial` | `mock` |
 | `SERIAL_PATH` | USB–RS485 adapter | `/dev/ttyUSB0` |
 | `LOCKS_PER_BOARD` | Broj brava po upravljačkoj ploči | `24` |
+| `ENTRANCE_DOOR` | Otključavanje ulaznih vrata (`1` uključeno, `0` isključeno) | `1` |
+| `DOOR_BOARD` / `DOOR_CHANNEL` | Ploča i kanal releja ulaznih vrata | `1` / `24` |
 | `PAYMENT_HOLD_MINUTES` | Koliko dugo je ormarić rezerviran tijekom plaćanja | `10` |
 | `GRACE_MINUTES` | Tolerancija prije naplate prekoračenja | `15` |
 | `DATA_FILE` | Datoteka s podacima | `data/db.json` |
@@ -74,9 +80,18 @@ Kupac          Kiosk (ekran)                 Server                     Mobitel 
   │                                              ─► račun, PIN, OTVORI BRAVU
   │ kiosk prikazuje broj ormarića i PIN ◄── (provjera svake 1,5 s)   ◄── PIN i na mobitelu
   │
-  │ preuzimanje: upiše PIN ─► POST /api/pickup ─► prekoračenje? ─► da: QR za doplatu
-  │                                                             └► ne: OTVORI BRAVU
+  │ preuzimanje: skenira QR / upiše PIN ─► POST /api/pickup ─► prekoračenje? ─► da: QR za doplatu
+  │                                                                       └► ne: OTKLJUČAJ ULAZ + OTVORI BRAVU
 ```
+
+**QR kod za preuzimanje** sadrži poveznicu `PUBLIC_URL/b/<20 znamenki>`. Otvorena na mobitelu
+prikazuje ulaznicu (QR + PIN + vrijeme do kada vrijedi). Na kiosku ga čita USB/ugradbeni čitač
+koji radi kao tipkovnica; kiosk prepoznaje brzi niz znakova koji završava s Enter i iz njega
+uzima samo 20-znamenkasti kod (zato raspored tipkovnice ne smeta). Kod vrijedi samo za aktivnu
+rezervaciju i prestaje vrijediti nakon preuzimanja.
+
+**Ulazna vrata** se otključavaju nakon plaćanja i kod preuzimanja; administrator ih može otključati
+ručno. Pretpostavka: kiosk je na ulazu (vani ili u predprostoru).
 
 Zaštite: neplaćene rezervacije istječu i oslobađaju ormarić, 5 pogrešnih PIN-ova blokira unos
 na 2 minute, ponovljena potvrda plaćanja ne izdaje dvostruki račun, uplata stigla nakon isteka

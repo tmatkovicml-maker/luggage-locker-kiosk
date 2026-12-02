@@ -51,6 +51,7 @@ async function loadConfig() {
 const ICONS = {
   lock: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>`,
   drop: `<svg class="icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="18" width="36" height="38" rx="6"/><path d="M24 18v-6h16v6"/><path d="M32 28v16M25 37l7 7 7-7"/></svg>`,
+  scan: `<svg viewBox="0 0 48 48" width="56" height="56" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 16V8h8M34 8h8v8M42 32v8h-8M14 40H6v-8"/><rect x="14" y="14" width="8" height="8" rx="1"/><rect x="26" y="14" width="8" height="8" rx="1"/><rect x="14" y="26" width="8" height="8" rx="1"/><path d="M26 26h3v3M34 34h-3v-2M26 34v0"/></svg>`,
   pick: `<svg class="icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="18" width="36" height="38" rx="6"/><path d="M24 18v-6h16v6"/><path d="M32 46V30M25 37l7-7 7 7"/></svg>`,
 };
 
@@ -214,6 +215,8 @@ const screens = {
         <div>
           <h1>${t().enterPin}</h1>
           <p class="sub">${t().enterPinSub}</p>
+          <div class="scan-hint">${ICONS.scan}<span>${t().scanHint}</span></div>
+          <p class="or-pin">${t().orPin}</p>
           <div class="pin-dots">${Array.from({ length: 6 }, (_, i) => `<i class="${i < s.pin.length ? 'on' : ''}">${s.pin[i] ?? ''}</i>`).join('')}</div>
           ${s.pinError ? `<p class="error">${s.pinError}</p>` : ''}
         </div>
@@ -332,8 +335,12 @@ async function chooseDuration(durationId) {
 }
 
 async function submitPin() {
+  return submitPickup({ pin: s.pin });
+}
+
+async function submitPickup(body) {
   try {
-    const r = await api('/api/pickup', { method: 'POST', body: { pin: s.pin } });
+    const r = await api('/api/pickup', { method: 'POST', body });
     if (r.needsPayment) startPayment({ ...r, kind: 'overtime' });
     else {
       s.result = r;
@@ -341,7 +348,12 @@ async function submitPin() {
     }
   } catch (err) {
     s.pin = '';
-    s.pinError = err.code === 'locked_out' ? t().lockedOut : err.code === 'invalid_pin' ? t().invalidPin : t().error;
+    s.pinError =
+      { locked_out: t().lockedOut, invalid_pin: t().invalidPin, invalid_code: t().invalidCode }[err.code] || t().error;
+    if (s.screen !== 'pin') {
+      s.screen = 'pin';
+      resetIdle();
+    }
     render();
   }
 }
@@ -378,6 +390,29 @@ app.addEventListener('click', (e) => {
     b.disabled = true;
     submitPin();
   } else if (d.action === 'cancel-pay') cancelPay();
+});
+
+// ---------- Čitač QR kodova ---------------------------------------------------------
+// USB/ugradbeni čitač radi kao tipkovnica: "otipka" sadržaj QR koda vrlo brzo i završi s Enter.
+// Brzi niz znakova razlikujemo od ručnog tipkanja po razmaku između tipki.
+const SCAN_GAP_MS = 60;
+let scanBuf = '';
+let lastKeyAt = 0;
+document.addEventListener('keydown', (e) => {
+  const at = performance.now();
+  if (at - lastKeyAt > SCAN_GAP_MS) scanBuf = '';
+  lastKeyAt = at;
+  if (e.key === 'Enter') {
+    const scanned = scanBuf;
+    scanBuf = '';
+    if (scanned.length >= 20 && s.screen !== 'pay') {
+      e.preventDefault();
+      clearTimeout(idleTimer);
+      submitPickup({ code: scanned });
+    }
+    return;
+  }
+  if (e.key.length === 1) scanBuf += e.key;
 });
 
 // Zabrani kontekstni izbornik i zumiranje na kiosku.

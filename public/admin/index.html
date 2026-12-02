@@ -45,6 +45,8 @@
     td { padding:7px 12px; border-bottom:1px solid var(--line); font-size:13px; vertical-align:top }
     td:first-child { color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; width:1%; }
     .tbl-wrap { overflow-x:auto }
+    .door-row { display:flex; align-items:center; justify-content:space-between; gap:12px; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:12px 16px; max-width:360px; font-weight:600 }
+    .door-row.is-open { border-color:var(--warn); color:var(--warn) }
   </style>
 </head>
 <body>
@@ -54,6 +56,7 @@
     <span class="meta" id="meta"></span>
   </header>
   <div class="stats" id="stats"></div>
+  <div id="door"></div>
   <h2>Ormarići</h2>
   <div class="legend">
     <span><i style="background:var(--free)"></i>Slobodan</span>
@@ -73,7 +76,7 @@
   const STATUS = { free:'Slobodan', active:'Zauzet', pending_payment:'Čeka plaćanje', pickup_payment:'Čeka doplatu', out_of_service:'Izvan funkcije' };
   const EVENTS = {
     booking_started:'Započeta rezervacija', payment_paid:'Plaćeno', payment_cancelled:'Plaćanje otkazano', payment_expired:'Plaćanje isteklo',
-    locker_opened:'Ormarić otvoren', door:'Vrata', overtime_required:'Potrebna doplata', pin_lockout:'Blokiran unos PIN-a (previše pokušaja)',
+    locker_opened:'Ormarić otvoren', entrance_opened:'Ulazna vrata otključana', door:'Vrata', overtime_required:'Potrebna doplata', pin_lockout:'Blokiran unos PIN-a (previše pokušaja)',
     locker_service:'Promjena statusa ormarića', booking_ended_by_admin:'Rezervaciju završio administrator',
     payment_needs_refund:'POTREBAN POVRAT NOVCA', late_payment_accepted:'Zakašnjelo plaćanje prihvaćeno',
   };
@@ -83,14 +86,15 @@
     load();
   }
 
+  window.openDoor = () => confirm('Otključati ulazna vrata?') && post('/api/admin/door/open');
   window.openLocker = (id) => confirm(`Otvoriti ormarić ${id}?`) && post(`/api/admin/lockers/${id}/open`);
   window.toggleService = (id, off) => post(`/api/admin/lockers/${id}/service`, { outOfService: off });
   window.endBooking = (id, no) => confirm(`Završiti rezervaciju i osloboditi ormarić ${no}?`) && post(`/api/admin/bookings/${id}/end`);
 
   function describe(e) {
     const parts = [];
-    if (e.lockerId) parts.push(`ormarić ${e.lockerId}`);
-    if (e.door) parts.push(e.door === 'open' ? 'otvorena' : 'zatvorena');
+    if (e.lockerId && e.lockerId !== 'door') parts.push(`ormarić ${e.lockerId}`);
+    if (e.door) parts.push(e.lockerId === 'door' ? (e.door === 'open' ? 'ulaz otključan' : 'ulaz zaključan') : e.door === 'open' ? 'otvorena' : 'zatvorena');
     if (e.amountCents) parts.push(eur(e.amountCents));
     if (e.reason) parts.push({ drop_off:'ostavljanje', pickup:'preuzimanje', admin:'administrator' }[e.reason] || e.reason);
     if (e.durationId) parts.push(`${e.size}, ${e.durationId}`);
@@ -110,6 +114,12 @@
       <div class="stat"><small>Plaćanja danas</small><b>${s.stats.paymentsToday}</b></div>
       <div class="stat"><small>Zauzeto ormarića</small><b>${s.stats.activeBookings} / ${s.lockers.length}</b></div>
       <div class="stat ${s.stats.needsRefund ? 'alert' : ''}"><small>Čeka povrat novca</small><b>${s.stats.needsRefund}</b></div>`;
+    document.getElementById('door').innerHTML = s.entranceDoor ? `
+      <h2>Ulazna vrata</h2>
+      <div class="door-row ${s.entranceDoor.state === 'open' ? 'is-open' : ''}">
+        <span>${s.entranceDoor.state === 'open' ? 'Otključana' : 'Zaključana'}</span>
+        <button onclick="openDoor()">Otključaj</button>
+      </div>` : '';
     document.getElementById('grid').innerHTML = s.lockers.map((l) => {
       const b = l.booking;
       const cls = [l.status, b?.overdue ? 'overdue' : '', l.door === 'open' ? 'door-open' : ''].join(' ');

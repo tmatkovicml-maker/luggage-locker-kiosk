@@ -134,6 +134,40 @@ export function createService({ config, db, payments, locks, fiscal, now = () =>
     db.log('locker_opened', { lockerId, reason });
   }
 
+  // Ulazna vrata: relej spojen na jedan kanal upravljačke ploče brava.
+  const door = config.entranceDoor;
+  const DOOR = { id: 'door', board: door.board, channel: door.channel };
+  if (door.enabled && lockersArr().some((l) => l.board === door.board && l.channel === door.channel)) {
+    throw new Error(`Ulazna vrata (ploča ${door.board}, kanal ${door.channel}) koriste isti kanal kao ormarić – promijenite DOOR_CHANNEL`);
+  }
+
+  async function openDoor(reason) {
+    if (!door.enabled) return;
+    await locks.open(DOOR);
+    db.log('entrance_opened', { reason });
+  }
+
+  /** Kupcu se otvaraju ulazna vrata i njegov ormarić. */
+  async function openForCustomer(lockerId, reason) {
+    await openDoor(reason);
+    await openLocker(lockerId, reason);
+  }
+
+  /** 20 znamenki (~66 bita) – samo brojke jer USB čitači QR-a "tipkaju" kao tipkovnica,
+   *  a slova i znakovi se mijenjaju ovisno o rasporedu tipkovnice (npr. Y/Z na HR rasporedu). */
+  function generateAccessCode() {
+    const taken = new Set(state.bookings.map((b) => b.accessCode).filter(Boolean));
+    for (;;) {
+      let code = '';
+      for (let i = 0; i < 20; i++) code += crypto.randomInt(0, 10);
+      if (!taken.has(code)) return code;
+    }
+  }
+
+  function accessUrl(booking) {
+    return `${config.publicUrl}/b/${booking.accessCode}`;
+  }
+
   /** Poziva se kad pružatelj plaćanja potvrdi uplatu (mock gumb ili Stripe webhook). */
   async function markPaid(paymentId, providerRef) {
     const payment = paymentById(paymentId);
@@ -175,15 +209,16 @@ export function createService({ config, db, payments, locks, fiscal, now = () =>
     if (payment.kind === 'booking') {
       booking.status = 'active';
       booking.pin = generatePin();
+      booking.accessCode = generateAccessCode();
       booking.startAt = now();
       booking.endAt = booking.startAt + booking.hours * 3600_000;
       db.log('payment_paid', { paymentId, bookingId: booking.id, amountCents: payment.amountCents });
-      await openLocker(booking.lockerId, 'drop_off');
+      await openForCustomer(booking.lockerId, 'drop_off');
     } else {
       booking.status = 'completed';
       booking.completedAt = now();
       db.log('payment_paid', { paymentId, bookingId: booking.id, amountCents: payment.amountCents, kind: 'overtime' });
-      await openLocker(booking.lockerId, 'pickup');
+      await openForCustomer(booking.lockerId, 'pickup');
     }
     db.save();
     return payment;
@@ -217,7 +252,10 @@ export function createService({ config, db, payments, locks, fiscal, now = () =>
       size: booking.size,
     };
     if (payment.status === 'paid') {
-      Object.assign(out, { pin: payment.kind === 'booking' ? booking.pin : undefined, endAt: booking.endAt });
+      if (payment.kind === 'booking') {
+        Object.assign(out, { pin: booking.pin, accessCode: booking.accessCode, accessUrl: accessUrl(booking) });
+      }
+      out.endAt = booking.endAt;
       const receipt = state.receipts.find((r) => r.id === payment.receiptId);
       if (receipt) out.receipt = { number: receipt.number, zki: receipt.zki, jir: receipt.jir, note: receipt.note };
     }
@@ -227,11 +265,22 @@ export function createService({ config, db, payments, locks, fiscal, now = () =>
   // --- Preuzimanje prtljage ---------------------------------------------------------
   const pinAttempts = { count: 0, lockedUntil: 0 };
 
-  async function pickup(pin) {
+  /** Iz skeniranog sadržaja (URL ili sam kod) izvuci 20-znamenkasti pristupni kod. */
+  function parseAccessCode(scanned) {
+    const runs = String(scanned || '').match(/\d{20}/g);
+    return runs ? runs[runs.length - 1] : null;
+  }
+
+  /** Preuzimanje s PIN-om ({ pin }) ili skeniranim QR kodom ({ code }). */
+  async function pickup({ pin, code }) {
     if (now() < pinAttempts.lockedUntil) {
       throw new ServiceError('locked_out', 'Previše pokušaja, pričekajte', 429);
     }
-    const booking = state.bookings.find((b) => b.pin === pin && (b.status === 'active' || b.status === 'pickup_payment'));
+    const accessCode = code ? parseAccessCode(code) : null;
+    const usable = (b) => b.status === 'active' || b.status === 'pickup_payment';
+    const booking = state.bookings.find((b) =>
+      usable(b) && (accessCode ? b.accessCode === accessCode : pin && b.pin === pin),
+    );
     if (!booking) {
       pinAttempts.count += 1;
       if (pinAttempts.count >= config.maxPinAttempts) {
@@ -240,7 +289,9 @@ export function createService({ config, db, payments, locks, fiscal, now = () =>
         db.log('pin_lockout');
       }
       db.save();
-      throw new ServiceError('invalid_pin', 'Neispravan PIN', 404);
+      throw code
+        ? new ServiceError('invalid_code', 'Neispravan ili istekao QR kod', 404)
+        : new ServiceError('invalid_pin', 'Neispravan PIN', 404);
     }
     pinAttempts.count = 0;
 
@@ -265,7 +316,7 @@ export function createService({ config, db, payments, locks, fiscal, now = () =>
 
     booking.status = 'completed';
     booking.completedAt = now();
-    await openLocker(booking.lockerId, 'pickup');
+    await openForCustomer(booking.lockerId, 'pickup');
     db.save();
     return { needsPayment: false, lockerId: booking.lockerId };
   }
@@ -295,6 +346,7 @@ export function createService({ config, db, payments, locks, fiscal, now = () =>
       now: t,
       paymentProvider: payments.name,
       lockDriver: locks.name,
+      entranceDoor: door.enabled ? { state: locks.doorState('door') } : null,
       fiscal: fiscal.name,
       lockers: lockersArr().map((l) => {
         const booking = state.bookings.find((b) => b.lockerId === l.id && ACTIVE_STATES.has(b.status));
@@ -322,6 +374,19 @@ export function createService({ config, db, payments, locks, fiscal, now = () =>
       },
       events: state.events.slice(-40).reverse(),
     };
+  }
+
+  async function adminOpenDoor() {
+    if (!door.enabled) throw new ServiceError('door_disabled', 'Ulazna vrata nisu uključena u postavkama');
+    await openDoor('admin');
+    db.save();
+  }
+
+  /** Booking po pristupnom kodu – za stranicu /b/:code na mobitelu kupca. */
+  function bookingPaymentByCode(code) {
+    const booking = state.bookings.find((b) => b.accessCode && b.accessCode === parseAccessCode(code));
+    if (!booking) return null;
+    return state.payments.find((p) => p.bookingId === booking.id && p.kind === 'booking' && p.status === 'paid');
   }
 
   async function adminOpen(lockerId) {
@@ -360,6 +425,9 @@ export function createService({ config, db, payments, locks, fiscal, now = () =>
     expireStalePayments,
     adminState,
     adminOpen,
+    adminOpenDoor,
+    bookingPaymentByCode,
+    parseAccessCode,
     adminSetService,
     adminEndBooking,
     _internal: { state, bookingById, paymentById },

@@ -8,7 +8,7 @@ bravama prije veće kupnje), **zatim cijeli sustav** za 20 ormarića.
 
 ---
 
-## Faza 1 – testni komplet (~150–300 €)
+## Faza 1 – testni komplet (~170–340 €)
 
 Cilj: iz softvera otvoriti 2–3 prave brave i čitati senzor vrata.
 
@@ -19,7 +19,8 @@ Cilj: iz softvera otvoriti 2–3 prave brave i čitati senzor vrata.
 | 3 | USB–RS485 adapter | 1 | S FTDI ili CH340 čipom, s priključnicama A/B/GND | 5 – 15 € |
 | 4 | Napajanje 12V | 1 | 12V DC, min. 5A, kvalitetno (npr. Mean Well LRS-75-12) | 20 – 35 € |
 | 5 | Kabeli i spojnice | – | Kabel 2×0,75 mm² za brave, upleteni par (npr. UTP) za RS485, WAGO spojnice, osigurač 5A | 10 – 20 € |
-| 6 | Računalo za test | 1 | Postojeći laptop je dovoljan, **ili** Raspberry Pi 5 (4 GB) + napajanje + microSD 64 GB | 0 – 110 € |
+| 6 | USB čitač QR kodova | 1 | Ručni USB čitač 2D/QR kodova koji radi kao tipkovnica (HID), čita i s ekrana mobitela – za test je dovoljan najjeftiniji | 20 – 40 € |
+| 7 | Računalo za test | 1 | Postojeći laptop je dovoljan, **ili** Raspberry Pi 5 (4 GB) + napajanje + microSD 64 GB | 0 – 110 € |
 
 **Prije kupnje ploče od dobavljača tražite:**
 - PDF s protokolom komunikacije (format naredbe za otvaranje i za čitanje stanja),
@@ -37,6 +38,7 @@ Cilj: iz softvera otvoriti 2–3 prave brave i čitati senzor vrata.
 | Mini PC | 1 | Intel N100 ili sličan, 8 GB RAM, 128+ GB SSD, Linux ili Windows, automatsko paljenje nakon nestanka struje („Power on after AC loss" u BIOS-u) | 150 – 250 € |
 | Touch monitor | 1 | 21,5" kapacitivni, Full HD, **dovoljno svijetao za rad pri suncu ako je na vanjskim vratima** (min. 700–1000 cd/m² za vanjski rad) | 250 – 600 € |
 | Kućište kioska | 1 | Metalno, protuprovalno, s ventilacijom; za vanjsku montažu IP54+ i nadstrešnica | 300 – 1.200 € |
+| Ugradbeni čitač QR kodova | 1 | 2D/QR čitač za ugradnju u kiosk, **USB HID (radi kao tipkovnica)**, čita s ekrana mobitela, s osvjetljenjem; za vanjsku montažu IP54+ | 40 – 120 € |
 | QR naljepnica / nosač | 1 | Rezervni statični QR s brojem za pomoć, ako ekran ne radi | 10 € |
 
 Napomena: ako je kiosk **unutar** prostora, a vrata se otvaraju online rezervacijom, dovoljan je
@@ -65,8 +67,9 @@ ili kupiti gotove „smart locker" korpuse bez elektronike.
 | Tipkalo za izlaz | 1 | Unutarnje, „push to exit" | 10 – 25 € |
 | Zatvarač vrata (hidraulični) | 1 | Da se vrata sama zatvore | 40 – 120 € |
 
-Softver za ulazna vrata (otvaranje QR kodom ili PIN-om) još nije u prototipu i dodaje se u
-sljedećem koraku.
+Ulazna vrata otključavaju se automatski nakon plaćanja i kod preuzimanja (QR kod ili PIN).
+Relej se spaja na jedan slobodan kanal upravljačke ploče brava (`DOOR_BOARD` / `DOOR_CHANNEL`,
+zadano ploča 1, kanal 24).
 
 ### D) Napajanje, mreža i sigurnost
 
@@ -84,13 +87,13 @@ sljedećem koraku.
 
 | Stavka | Od | Do |
 |---|---|---|
-| Faza 1 – testni komplet | 150 € | 300 € |
-| A) Kiosk | 700 € | 2.050 € |
+| Faza 1 – testni komplet | 170 € | 340 € |
+| A) Kiosk | 750 € | 2.170 € |
 | B) Ormarići i brave | 2.900 € | 6.900 € |
 | C) Ulazna vrata | 110 € | 380 € |
 | D) Napajanje, mreža, sigurnost | 410 € | 1.000 € |
 | Montaža (električar, ugradnja) | 300 € | 1.000 € |
-| **Ukupno** | **≈ 4.600 €** | **≈ 11.600 €** |
+| **Ukupno** | **≈ 4.600 €** | **≈ 11.800 €** |
 
 Najveća razlika u cijeni dolazi od ormarića (po mjeri ili gotovi) i od toga je li kiosk vani
 (skuplji ekran i kućište) ili unutra.
@@ -106,18 +109,21 @@ po transakciji, ovisno o pružatelju i vrsti kartice), servis za fiskalizaciju (
 ```
               230V ──► UPS ──┬──► Mini PC ──USB──► USB–RS485 adapter
                              │       │                    │ A/B (upleteni par)
-                             │       └──HDMI/USB──► Touch monitor
+                             │       ├──HDMI/USB──► Touch monitor
+                             │       └──USB───────► Čitač QR kodova
                              │                            ▼
                              ├──► Napajanje 12V ──► Upravljačka ploča brava
                              │      (osigurač)         │   │   │  ... (do 24/48 kanala)
-                             │                         ▼   ▼   ▼
-                             │                       brava brava brava (12V + senzor vrata)
+                             │                         ▼   ▼   ▼        ▼ (kanal DOOR_CHANNEL)
+                             │                       brava brava brava   relej ──► prihvatnik ulaznih vrata
                              │
                              ├──► 4G / internet router ──► Mini PC (LAN)
                              └──► Snimač kamera
 ```
 
 Pravila:
+- Čitač QR kodova postavite na **US raspored tipkovnice** (u postavkama čitača); softver ionako
+  čita samo brojke iz koda, pa radi i ako raspored nije točan.
 - Napajanje brava (12V) odvojeno je od napajanja računala; mase (GND) spojiti prema uputi ploče.
 - RS485 vodiči A i B idu upletenim parom; na kraju duge linije otpornik 120 Ω ako to traži ploča.
 - Svaka brava mora imati **mehaničko otključavanje ključem** za slučaj kvara ili nestanka struje.
