@@ -170,3 +170,50 @@ test('provjera potpisa Stripe webhooka', () => {
   assert.throws(() => p.parseWebhook(body, `t=${t},v1=${'0'.repeat(64)}`));
   assert.throws(() => p.parseWebhook(body + ' ', `t=${t},v1=${sig}`));
 });
+
+test('QR kod: preuzimanje skeniranjem i otvaranje ulaznih vrata', async () => {
+  const k = await start();
+  try {
+    const bk = await k.call('POST', '/api/bookings', { size: 'L', durationId: '1d' });
+    await k.call('POST', `/api/mock-pay/${bk.body.paymentId}`);
+    const st = (await k.call('GET', `/api/payments/${bk.body.paymentId}`)).body;
+    assert.match(st.accessCode, /^\d{20}$/);
+    assert.equal(st.accessUrl, `${k.config.publicUrl}/b/${st.accessCode}`);
+    const opened = () => k.db.state.events.filter((e) => e.type === 'entrance_opened').length;
+    assert.equal(opened(), 1, 'vrata se otvaraju nakon plaćanja');
+
+    // Mobitel: poveznica iz QR koda prikazuje ulaznicu s QR kodom i PIN-om
+    const ticket = await k.call('GET', `/b/${st.accessCode}`);
+    assert.equal(ticket.status, 200);
+    assert.match(ticket.body, /<svg/);
+    assert.ok(ticket.body.includes(st.pin));
+    assert.equal((await k.call('GET', '/b/12345678901234567890')).status, 404);
+
+    // Neispravan QR
+    const bad = await k.call('POST', '/api/pickup', { code: 'http://x/b/11111111111111111111' });
+    assert.equal(bad.body.error, 'invalid_code');
+
+    // Čitač "otipka" cijeli URL (s pogrešnim znakovima zbog rasporeda tipkovnice) – kod se ipak prepozna
+    const scanned = st.accessUrl.replace('://', 'Č--').replace(/\//g, '-');
+    const pu = await k.call('POST', '/api/pickup', { code: scanned });
+    assert.deepEqual(pu.body, { needsPayment: false, lockerId: bk.body.lockerId });
+    assert.equal(opened(), 2, 'vrata se otvaraju kod preuzimanja');
+
+    // Iskorišteni kod više ne vrijedi
+    assert.equal((await k.call('POST', '/api/pickup', { code: st.accessCode })).status, 404);
+  } finally {
+    k.stop();
+  }
+});
+
+test('administrator otključava ulazna vrata', async () => {
+  const k = await start();
+  try {
+    const auth = { Authorization: `Basic ${Buffer.from('admin:admin').toString('base64')}` };
+    assert.equal((await k.call('POST', '/api/admin/door/open', null, auth)).status, 200);
+    const st = await k.call('GET', '/api/admin/state', null, auth);
+    assert.equal(st.body.entranceDoor.state, 'open');
+  } finally {
+    k.stop();
+  }
+});

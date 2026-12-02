@@ -152,6 +152,12 @@ h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.1; letter-spacing: -.02em
 .note { color: var(--muted); }
 
 /* PIN pad */
+.scan-hint {
+  display: flex; align-items: center; gap: 16px; background: var(--accent-soft); color: var(--ink);
+  padding: 16px 20px; border-radius: 16px; font-weight: 600; max-width: 520px;
+}
+.scan-hint svg { color: var(--accent); flex: none; }
+.or-pin { color: var(--muted); margin: 18px 0 0; }
 .pinpad-wrap { flex: 1; display: grid; grid-template-columns: 1fr auto; gap: 48px; align-items: center; }
 .pin-dots { display: flex; gap: 14px; margin: 10px 0 18px; }
 .pin-dots i {
