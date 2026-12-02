@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="hr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ormarići – administracija</title>
+  <style>
+    :root { --bg:#f4f1ea; --surface:#fff; --ink:#1d2a2e; --muted:#5f6b6e; --line:#ddd7ca;
+      --free:#0f6e64; --free-soft:#d8ebe7; --busy:#2f4f8f; --busy-soft:#dfe6f4; --pend:#8a6a10; --pend-soft:#f5ecd2;
+      --warn:#a4471d; --warn-soft:#f6e2d6; --off:#777; --off-soft:#e7e5e0; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+      --bg:#101718; --surface:#182224; --ink:#eef2f1; --muted:#9aa8a8; --line:#2b3a3d;
+      --free:#3fb7a6; --free-soft:#173c38; --busy:#8fb0f0; --busy-soft:#1e2a44; --pend:#e2c063; --pend-soft:#3a3115;
+      --warn:#f08a5d; --warn-soft:#3a2219; --off:#999; --off-soft:#2a2f30; } }
+    :root[data-theme="dark"] { --bg:#101718; --surface:#182224; --ink:#eef2f1; --muted:#9aa8a8; --line:#2b3a3d;
+      --free:#3fb7a6; --free-soft:#173c38; --busy:#8fb0f0; --busy-soft:#1e2a44; --pend:#e2c063; --pend-soft:#3a3115;
+      --warn:#f08a5d; --warn-soft:#3a2219; --off:#999; --off-soft:#2a2f30; }
+    * { box-sizing:border-box } body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+    main { max-width:1200px; margin:0 auto; padding:20px 16px 48px; }
+    header { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px; }
+    h1 { font-size:22px; margin:0 } h2 { font-size:15px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:28px 0 10px; }
+    .meta { color:var(--muted); font-size:13px }
+    .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-top:16px; }
+    .stat { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+    .stat small { color:var(--muted); display:block } .stat b { font-size:26px; font-variant-numeric:tabular-nums; }
+    .stat.alert b { color:var(--warn) }
+    .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--muted) }
+    .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:middle }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+    .locker { border-radius:12px; padding:12px; border:2px solid transparent; background:var(--surface); display:flex; flex-direction:column; gap:4px; min-height:132px; }
+    .locker .no { font-size:24px; font-weight:700; display:flex; justify-content:space-between; align-items:center }
+    .locker .no span { font-size:12px; font-weight:600; color:var(--muted) }
+    .locker .st { font-size:13px; font-weight:600 }
+    .locker .info { font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums }
+    .locker .acts { margin-top:auto; display:flex; gap:6px; flex-wrap:wrap }
+    .free { background:var(--free-soft) } .free .st { color:var(--free) }
+    .active { background:var(--busy-soft) } .active .st { color:var(--busy) }
+    .pending_payment, .pickup_payment { background:var(--pend-soft) } .pending_payment .st, .pickup_payment .st { color:var(--pend) }
+    .out_of_service { background:var(--off-soft) } .out_of_service .st { color:var(--off) }
+    .overdue { border-color:var(--warn) } .overdue .st { color:var(--warn) }
+    .door-open { outline:3px dashed var(--warn); outline-offset:-3px }
+    button { font:inherit; font-size:12px; padding:5px 9px; border-radius:7px; border:1px solid var(--line); background:var(--surface); color:var(--ink); cursor:pointer }
+    button:hover { border-color:var(--ink) }
+    table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; border:1px solid var(--line) }
+    td { padding:7px 12px; border-bottom:1px solid var(--line); font-size:13px; vertical-align:top }
+    td:first-child { color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; width:1%; }
+    .tbl-wrap { overflow-x:auto }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Ormarići – administracija</h1>
+    <span class="meta" id="meta"></span>
+  </header>
+  <div class="stats" id="stats"></div>
+  <h2>Ormarići</h2>
+  <div class="legend">
+    <span><i style="background:var(--free)"></i>Slobodan</span>
+    <span><i style="background:var(--busy)"></i>Zauzet</span>
+    <span><i style="background:var(--pend)"></i>Čeka plaćanje</span>
+    <span><i style="background:var(--warn)"></i>Prekoračen / vrata otvorena</span>
+    <span><i style="background:var(--off)"></i>Izvan funkcije</span>
+  </div>
+  <div class="grid" id="grid" style="margin-top:12px"></div>
+  <h2>Zadnji događaji</h2>
+  <div class="tbl-wrap"><table><tbody id="events"></tbody></table></div>
+</main>
+<script>
+  const eur = (c) => (c / 100).toLocaleString('hr-HR', { style: 'currency', currency: 'EUR' });
+  const time = (ms) => ms ? new Date(ms).toLocaleString('hr-HR', { day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit' }) : '—';
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const STATUS = { free:'Slobodan', active:'Zauzet', pending_payment:'Čeka plaćanje', pickup_payment:'Čeka doplatu', out_of_service:'Izvan funkcije' };
+  const EVENTS = {
+    booking_started:'Započeta rezervacija', payment_paid:'Plaćeno', payment_cancelled:'Plaćanje otkazano', payment_expired:'Plaćanje isteklo',
+    locker_opened:'Ormarić otvoren', door:'Vrata', overtime_required:'Potrebna doplata', pin_lockout:'Blokiran unos PIN-a (previše pokušaja)',
+    locker_service:'Promjena statusa ormarića', booking_ended_by_admin:'Rezervaciju završio administrator',
+    payment_needs_refund:'POTREBAN POVRAT NOVCA', late_payment_accepted:'Zakašnjelo plaćanje prihvaćeno',
+  };
+
+  async function post(url, body) {
+    await fetch(url, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body || {}) });
+    load();
+  }
+
+  window.openLocker = (id) => confirm(`Otvoriti ormarić ${id}?`) && post(`/api/admin/lockers/${id}/open`);
+  window.toggleService = (id, off) => post(`/api/admin/lockers/${id}/service`, { outOfService: off });
+  window.endBooking = (id, no) => confirm(`Završiti rezervaciju i osloboditi ormarić ${no}?`) && post(`/api/admin/bookings/${id}/end`);
+
+  function describe(e) {
+    const parts = [];
+    if (e.lockerId) parts.push(`ormarić ${e.lockerId}`);
+    if (e.door) parts.push(e.door === 'open' ? 'otvorena' : 'zatvorena');
+    if (e.amountCents) parts.push(eur(e.amountCents));
+    if (e.reason) parts.push({ drop_off:'ostavljanje', pickup:'preuzimanje', admin:'administrator' }[e.reason] || e.reason);
+    if (e.durationId) parts.push(`${e.size}, ${e.durationId}`);
+    if (e.kind === 'overtime') parts.push('doplata');
+    if (e.outOfService !== undefined) parts.push(e.outOfService ? 'izvan funkcije' : 'u funkciji');
+    return parts.join(' · ');
+  }
+
+  async function load() {
+    const res = await fetch('/api/admin/state');
+    if (!res.ok) return;
+    const s = await res.json();
+    document.getElementById('meta').textContent =
+      `Plaćanje: ${s.paymentProvider} · Brave: ${s.lockDriver} · Fiskalizacija: ${s.fiscal === 'mock' ? 'SIMULACIJA' : s.fiscal}`;
+    document.getElementById('stats').innerHTML = `
+      <div class="stat"><small>Prihod danas</small><b>${eur(s.stats.revenueTodayCents)}</b></div>
+      <div class="stat"><small>Plaćanja danas</small><b>${s.stats.paymentsToday}</b></div>
+      <div class="stat"><small>Zauzeto ormarića</small><b>${s.stats.activeBookings} / ${s.lockers.length}</b></div>
+      <div class="stat ${s.stats.needsRefund ? 'alert' : ''}"><small>Čeka povrat novca</small><b>${s.stats.needsRefund}</b></div>`;
+    document.getElementById('grid').innerHTML = s.lockers.map((l) => {
+      const b = l.booking;
+      const cls = [l.status, b?.overdue ? 'overdue' : '', l.door === 'open' ? 'door-open' : ''].join(' ');
+      return `<div class="locker ${cls}">
+        <div class="no">${l.id}<span>${l.size}</span></div>
+        <div class="st">${b?.overdue ? 'Prekoračen' : STATUS[l.status] || l.status}${l.door === 'open' ? ' · vrata otvorena' : ''}</div>
+        ${b ? `<div class="info">do ${time(b.endAt)}<br>PIN ${esc(b.pin || '—')} · ${eur(b.paidCents)}${b.overtimeCents ? `<br>doplata ${eur(b.overtimeCents)}` : ''}</div>` : ''}
+        <div class="acts">
+          <button onclick="openLocker(${l.id})">Otvori</button>
+          ${b ? `<button onclick="endBooking('${b.id}', ${l.id})">Završi</button>` : ''}
+          <button onclick="toggleService(${l.id}, ${l.status !== 'out_of_service'})">${l.status === 'out_of_service' ? 'Uključi' : 'Isključi'}</button>
+        </div></div>`;
+    }).join('');
+    document.getElementById('events').innerHTML = s.events.map((e) =>
+      `<tr><td>${time(e.at)}</td><td>${EVENTS[e.type] || esc(e.type)} <span class="meta">${esc(describe(e))}</span></td></tr>`).join('');
+  }
+  load();
+  setInterval(load, 3000);
+</script>
+</body>
+</html>
