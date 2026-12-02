@@ -85,6 +85,9 @@ export const DURATIONS = [
   { id: '3d', hours: 72 },
 ];
 
+// Broj brava koje jedna upravljačka ploča može otvarati (npr. 16, 24 ili 48 – prema kupljenoj ploči).
+export const LOCKS_PER_BOARD = Number(process.env.LOCKS_PER_BOARD || 24);
+
 // Raspored ormarića: broj na vratima, veličina i kanal na upravljačkoj ploči brava.
 const LAYOUT = [
   { size: 'S', count: 6 },
@@ -101,9 +104,8 @@ export const LOCKERS = (() => {
       list.push({
         id: n,
         size,
-        // Jedna upravljačka ploča tipično upravlja s 16–48 brava.
-        board: Math.floor((n - 1) / 24) + 1,
-        channel: ((n - 1) % 24) + 1,
+        board: Math.floor((n - 1) / LOCKS_PER_BOARD) + 1,
+        channel: ((n - 1) % LOCKS_PER_BOARD) + 1,
       });
     }
   }

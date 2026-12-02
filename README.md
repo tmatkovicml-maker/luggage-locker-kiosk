@@ -52,6 +52,7 @@ Testovi: `npm test`
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Ključevi za Stripe | — |
 | `LOCK_DRIVER` | `mock` ili `serial` | `mock` |
 | `SERIAL_PATH` | USB–RS485 adapter | `/dev/ttyUSB0` |
+| `LOCKS_PER_BOARD` | Broj brava po upravljačkoj ploči | `24` |
 | `PAYMENT_HOLD_MINUTES` | Koliko dugo je ormarić rezerviran tijekom plaćanja | `10` |
 | `GRACE_MINUTES` | Tolerancija prije naplate prekoračenja | `15` |
 | `DATA_FILE` | Datoteka s podacima | `data/db.json` |
@@ -99,6 +100,8 @@ test/                automatski testovi
 ```
 
 ## Što treba za produkciju
+
+Popis hardvera, okvirne cijene i shema spajanja: [docs/POPIS-DIJELOVA.md](docs/POPIS-DIJELOVA.md).
 
 1. **Plaćanje** – otvoriti Stripe račun (ili drugog pružatelja), postaviti `PAYMENT_PROVIDER=stripe`,
    ključeve i webhook na `https://<domena>/api/webhooks/stripe` (događaj `checkout.session.completed`).
